@@ -1060,6 +1060,12 @@ void setup() {
   auto cfg = M5.config();
   M5.begin(cfg);
   M5.Lcd.setRotation(0);
+  // M5Unified's default volume of 64/255 is inaudible on the StickS3
+  // (ES8311 codec + AW8737 amp). The default is conservative for line-level
+  // output; for the internal speaker it lands well below hearing threshold.
+  // Bump to ~75% so prompt-arrival beeps actually alert the user. StickC Plus
+  // uses a simple piezo and is unaffected by this call.
+  M5.Speaker.setVolume(192);
   startBt();
   if (LED_PIN >= 0) {
     pinMode(LED_PIN, OUTPUT);
