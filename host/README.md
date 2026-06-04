@@ -36,9 +36,16 @@ Write one JSON line and read one back:
 {"decision": "once"}
 ```
 
-Point any approval flow at that socket — for Claude Code, a `PreToolUse` hook
-that forwards the tool name and returns `allow` on `once` / `deny` on `deny` /
-nothing on `fallback`.
+Point any approval flow at that socket. A ready-to-use Claude Code `PreToolUse`
+hook is included as [`buddy_hook.py`](buddy_hook.py): it forwards the tool
+name/detail and returns `allow` on `once`, `deny` on `deny`, and nothing on
+`fallback` (so an unreachable stick falls back to the normal prompt). Wire it in
+`settings.json`:
+
+```json
+{ "hooks": { "PreToolUse": [ { "matcher": "Bash|Edit|Write",
+  "hooks": [ { "type": "command", "command": "python3 /path/to/host/buddy_hook.py" } ] } ] } }
+```
 
 ## Autostart (systemd user service)
 
