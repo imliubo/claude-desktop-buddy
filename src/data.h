@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include "ble_bridge.h"
+#include "wifi_bridge.h"
 #include "xfer.h"
 
 struct TamaState {
@@ -135,7 +136,7 @@ struct _LineBuf {
   }
 };
 
-static _LineBuf<1024> _usbLine, _btLine;
+static _LineBuf<1024> _usbLine, _btLine, _wifiLine;
 
 inline void dataPoll(TamaState* out) {
   uint32_t now = millis();
@@ -164,6 +165,22 @@ inline void dataPoll(TamaState* out) {
       }
     } else if (_btLine.len < sizeof(_btLine.buf) - 1) {
       _btLine.buf[_btLine.len++] = (char)c;
+    }
+  }
+  // WiFi ring buffer — same line/JSON dispatch as USB/BLE. Reuses _lastBtByteMs
+  // for the "active link" heuristic so the status page lights up identically.
+  while (wifiAvailable()) {
+    int c = wifiRead();
+    if (c < 0) break;
+    _lastBtByteMs = millis();
+    if (c == '\n' || c == '\r') {
+      if (_wifiLine.len > 0) {
+        _wifiLine.buf[_wifiLine.len] = 0;
+        if (_wifiLine.buf[0] == '{') _applyJson(_wifiLine.buf, out);
+        _wifiLine.len = 0;
+      }
+    } else if (_wifiLine.len < sizeof(_wifiLine.buf) - 1) {
+      _wifiLine.buf[_wifiLine.len++] = (char)c;
     }
   }
 
