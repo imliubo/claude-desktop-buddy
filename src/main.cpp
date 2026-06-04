@@ -2,6 +2,7 @@
 #include <LittleFS.h>
 #include <stdarg.h>
 #include "ble_bridge.h"
+#include "wifi_bridge.h"
 static void appRtcSynced(time_t localEpoch);
 #include "data.h"
 #include "buddy.h"
@@ -122,6 +123,8 @@ static void sendCmd(const char* json) {
   size_t n = strlen(json);
   bleWrite((const uint8_t*)json, n);
   bleWrite((const uint8_t*)"\n", 1);
+  wifiWrite((const uint8_t*)json, n);
+  wifiWrite((const uint8_t*)"\n", 1);
 }
 const uint8_t INFO_PAGES = 6;
 const uint8_t INFO_PG_BUTTONS = 1;
@@ -171,7 +174,10 @@ static void applySetting(uint8_t idx) {
       // hard-off someday, stop advertising via BLEDevice::getAdvertising().
       s.bt = !s.bt;
       break;
-    case 3: s.wifi = !s.wifi; break;   // stored only — no WiFi stack linked
+    case 3:
+      s.wifi = !s.wifi;
+      if (s.wifi) wifiBegin(); else wifiStop();
+      break;
     case 4: s.led = !s.led; break;
     case 5: s.hud = !s.hud; break;
     case 6: s.clockRot = (s.clockRot + 1) % 3; break;
@@ -1060,7 +1066,7 @@ void setup() {
   auto cfg = M5.config();
   M5.begin(cfg);
   M5.Lcd.setRotation(0);
-  startBt();
+  // BLE vs WiFi is decided below in settingsLoad() — don't init the radio yet.
   if (LED_PIN >= 0) {
     pinMode(LED_PIN, OUTPUT);
     digitalWrite(LED_PIN, HIGH);   // off
@@ -1068,6 +1074,12 @@ void setup() {
   lastInteractMs = millis();
   statsLoad();
   settingsLoad();
+  // WiFi *instead of* BLE: when WiFi is enabled we skip bleInit() entirely so
+  // the radio coexistence can't block the WiFi association (the ESP32 BLE
+  // stack can't be torn down at runtime, so this clean choice is made once at
+  // boot — toggling WiFi on later takes effect after the next reboot).
+  if (settings().wifi) wifiBegin();
+  else                 startBt();
   brightLevel = settings().brightness;
   applyBrightness();
   petNameLoad();
@@ -1113,6 +1125,7 @@ void loop() {
   t++;
   uint32_t now = millis();
 
+  wifiPoll();
   dataPoll(&tama);
   if (statsPollLevelUp()) triggerOneShot(P_CELEBRATE, 3000);
   baseState = derive(tama);

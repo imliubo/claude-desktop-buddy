@@ -2,3 +2,6 @@
 .vscode/
 .DS_Store
 data/
+src/secrets.h
+src/secrets.h.*
+src/*.save*
